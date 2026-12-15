@@ -108,16 +108,17 @@ def wd_worker_loop():
 def handle_start(message):
     bot.reply_to(
         message,
-        "Bot *Notif WD & Referral EZZ CUAN* aktif.\n\n"
-        "Perintah uji coba:\n"
-        "`/testreff <nama> <user_id> <referrer_id> <nominal>`\n"
-        "`/testwd <id_wd> <user_id> <nominal> <metode> <tujuan>`",
+        "Selamat datang di *Info Notif EZZ CUAN*.\n\n"
+        "Bot ini menyajikan informasi notifikasi referral masuk dan pembaruan status withdrawal (PENDING ke SUCCESSFUL) secara otomatis.",
         parse_mode="Markdown",
     )
 
 
 @bot.message_handler(commands=["testreff"])
 def handle_test_reff(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+
     parts = message.text.split()
     if len(parts) < 5:
         bot.reply_to(
@@ -136,6 +137,9 @@ def handle_test_reff(message):
 
 @bot.message_handler(commands=["testwd"])
 def handle_test_wd(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+
     parts = message.text.split()
     if len(parts) < 6:
         bot.reply_to(
