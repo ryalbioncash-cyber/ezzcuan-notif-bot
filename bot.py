@@ -4,17 +4,38 @@ import threading
 import time
 import telebot
 
+try:
+    import redis
+except ImportError:
+    redis = None
+
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9066834075:AAG353wpbmVQ5hagXeTtwpKovKEgSJl1KvM")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "8968833326"))
 TARGET_CHAT_ID = int(os.getenv("TARGET_CHAT_ID", str(ADMIN_ID)))
-BOT_USERNAME = os.getenv("BOT_USERNAME", "InfoNotifEzzCuanBot")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "infonotifwd_bot")
+REDIS_URL = (os.getenv("REDIS_URL") or os.getenv("REDIS_PRIVATE_URL") or "").strip()
+REDIS_JOINED_KEY = "ezzcuan:joined_users"
 
 WD_STATE_FILE = "wd_pending.json"
 JOINED_USERS_FILE = "joined_users.json"
-WD_DELAY_SECONDS = 300  # 5 menit
+WD_DELAY_SECONDS = 300
 
 bot = telebot.TeleBot(BOT_TOKEN)
 file_lock = threading.Lock()
+redis_client = None
+
+if redis is None:
+    print("[NOTIF-BOT] WARNING: Library 'redis' belum terinstall! Tambahkan 'redis' ke requirements.txt.")
+elif not REDIS_URL:
+    print("[NOTIF-BOT] WARNING: REDIS_URL kosong / tidak ditemukan di environment variables.")
+else:
+    try:
+        redis_client = redis.from_url(REDIS_URL, decode_responses=True, socket_connect_timeout=5)
+        redis_client.ping()
+        print("[NOTIF-BOT] OK: Terhubung ke Redis!")
+    except Exception as e:
+        print(f"[NOTIF-BOT] ERROR koneksi Redis: {e}")
+        redis_client = None
 
 
 def load_json_list(filepath):
@@ -39,6 +60,17 @@ def mark_user_joined(user_id):
     uid_str = str(user_id).strip()
     if not uid_str:
         return
+
+    if redis_client is not None:
+        try:
+            added = redis_client.sadd(REDIS_JOINED_KEY, uid_str)
+            total = redis_client.scard(REDIS_JOINED_KEY)
+            print(f"[NOTIF-BOT] Redis SADD user_id={uid_str} (added={added}, total={total})")
+        except Exception as e:
+            print(f"[NOTIF-BOT] ERROR SADD Redis untuk {uid_str}: {e}")
+    else:
+        print(f"[NOTIF-BOT] Redis tidak aktif saat user_id={uid_str} /start")
+
     with file_lock:
         users = set()
         if os.path.exists(JOINED_USERS_FILE):
