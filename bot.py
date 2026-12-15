@@ -36,7 +36,9 @@ def save_json_list(filepath, data):
 
 
 def mark_user_joined(user_id):
-    uid_str = str(user_id)
+    uid_str = str(user_id).strip()
+    if not uid_str:
+        return
     with file_lock:
         users = set()
         if os.path.exists(JOINED_USERS_FILE):
@@ -44,7 +46,7 @@ def mark_user_joined(user_id):
                 with open(JOINED_USERS_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     if isinstance(data, list):
-                        users = set(str(x) for x in data)
+                        users = set(str(x).strip() for x in data)
             except Exception:
                 users = set()
 
@@ -52,21 +54,6 @@ def mark_user_joined(user_id):
             users.add(uid_str)
             with open(JOINED_USERS_FILE, "w", encoding="utf-8") as f:
                 json.dump(sorted(users), f, ensure_ascii=False, indent=2)
-
-
-def has_joined_notif_bot(user_id):
-    uid_str = str(user_id)
-    users = load_json_list(JOINED_USERS_FILE)
-    return uid_str in {str(x) for x in users}
-
-
-def require_join_notif_bot(user_id):
-    if has_joined_notif_bot(user_id):
-        return True, "Sudah gabung bot info notif."
-    return (
-        False,
-        f"Referral belum masuk. Wajib gabung dan tekan /start di @{BOT_USERNAME} terlebih dahulu.",
-    )
 
 
 def format_rupiah(nominal_raw):
