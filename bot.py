@@ -7,29 +7,66 @@ import telebot
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9066834075:AAG353wpbmVQ5hagXeTtwpKovKEgSJl1KvM")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "8968833326"))
 TARGET_CHAT_ID = int(os.getenv("TARGET_CHAT_ID", str(ADMIN_ID)))
+BOT_USERNAME = os.getenv("BOT_USERNAME", "InfoNotifEzzCuanBot")
+
 WD_STATE_FILE = "wd_pending.json"
+JOINED_USERS_FILE = "joined_users.json"
 WD_DELAY_SECONDS = 300  # 5 menit
 
 bot = telebot.TeleBot(BOT_TOKEN)
 file_lock = threading.Lock()
 
 
-def load_wd_queue():
+def load_json_list(filepath):
     with file_lock:
-        if not os.path.exists(WD_STATE_FILE):
+        if not os.path.exists(filepath):
             return []
         try:
-            with open(WD_STATE_FILE, "r", encoding="utf-8") as f:
+            with open(filepath, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data if isinstance(data, list) else []
         except Exception:
             return []
 
 
-def save_wd_queue(queue):
+def save_json_list(filepath, data):
     with file_lock:
-        with open(WD_STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(queue, f, ensure_ascii=False, indent=2)
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def mark_user_joined(user_id):
+    uid_str = str(user_id)
+    with file_lock:
+        users = set()
+        if os.path.exists(JOINED_USERS_FILE):
+            try:
+                with open(JOINED_USERS_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, list):
+                        users = set(str(x) for x in data)
+            except Exception:
+                users = set()
+
+        if uid_str not in users:
+            users.add(uid_str)
+            with open(JOINED_USERS_FILE, "w", encoding="utf-8") as f:
+                json.dump(sorted(users), f, ensure_ascii=False, indent=2)
+
+
+def has_joined_notif_bot(user_id):
+    uid_str = str(user_id)
+    users = load_json_list(JOINED_USERS_FILE)
+    return uid_str in {str(x) for x in users}
+
+
+def require_join_notif_bot(user_id):
+    if has_joined_notif_bot(user_id):
+        return True, "Sudah gabung bot info notif."
+    return (
+        False,
+        f"Referral belum masuk. Wajib gabung dan tekan /start di @{BOT_USERNAME} terlebih dahulu.",
+    )
 
 
 def format_rupiah(nominal_raw):
@@ -64,7 +101,7 @@ def wd_worker_loop():
     while True:
         try:
             now = time.time()
-            queue = load_wd_queue()
+            queue = load_json_list(WD_STATE_FILE)
             changed = False
             remaining = []
 
@@ -97,7 +134,7 @@ def wd_worker_loop():
                     remaining.append(item)
 
             if changed:
-                save_wd_queue(remaining)
+                save_json_list(WD_STATE_FILE, remaining)
         except Exception as e:
             print(f"Error di wd_worker_loop: {e}")
 
@@ -106,10 +143,12 @@ def wd_worker_loop():
 
 @bot.message_handler(commands=["start"])
 def handle_start(message):
+    mark_user_joined(message.from_user.id)
     bot.reply_to(
         message,
         "Selamat datang di *Info Notif EZZ CUAN*.\n\n"
-        "Bot ini menyajikan informasi notifikasi referral masuk dan pembaruan status withdrawal (PENDING ke SUCCESSFUL) secara otomatis.",
+        "Status akun Anda sudah tercatat di bot info notif. "
+        "Bot ini menyajikan notifikasi referral masuk dan pembaruan status withdrawal (PENDING ke SUCCESSFUL) secara otomatis.",
         parse_mode="Markdown",
     )
 
@@ -153,7 +192,7 @@ def handle_test_wd(message):
     pending_text = build_wd_text("PENDING", wd_id, user_id, nominal_raw, method, account)
     sent = bot.send_message(TARGET_CHAT_ID, pending_text, parse_mode="Markdown")
 
-    queue = load_wd_queue()
+    queue = load_json_list(WD_STATE_FILE)
     queue.append(
         {
             "wd_id": wd_id,
@@ -166,7 +205,7 @@ def handle_test_wd(message):
             "complete_at": time.time() + WD_DELAY_SECONDS,
         }
     )
-    save_wd_queue(queue)
+    save_json_list(WD_STATE_FILE, queue)
 
     if message.chat.id != TARGET_CHAT_ID:
         bot.reply_to(
